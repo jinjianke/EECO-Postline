@@ -1,0 +1,15 @@
+# Python virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# SQLite runtime database and journal files
+homework.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Local environment files
+.env
