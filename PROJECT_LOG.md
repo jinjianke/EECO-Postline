@@ -38,7 +38,7 @@
 homework-board/
 ├── app.py                  # Flask 应用、内存作业数据、页面路由和 API
 ├── init_db.py              # SQLite 初始化脚本（建库、建表、测试数据）
-├── homework.db             # SQLite 数据库（当前已有 classes、teachers、homeworks 表）
+├── homework.db             # SQLite 数据库（当前已有 classes、teachers、homeworks、homework_classes 表）
 ├── templates/
 │   └── index.html          # 学生查看页面（含 JavaScript）
 ├── AGENTS.md               # 项目协作规则
@@ -63,7 +63,7 @@ homework-board/
 | `teacher_id` | 发布老师编号 |
 | `note` | 可选备注 |
 
-目前 `/api/homeworks` 仍读取内存列表 `homeworks`，含 2 条测试数据。`class_ids` 是数据库接入前的临时字段，接入数据库后通过关联表表示。SQLite 数据库 `homework.db` 已建立 `classes`、`teachers`、`homeworks` 三张表并插入测试数据；`homework_classes` 尚未创建。
+目前 `/api/homeworks` 仍读取内存列表 `homeworks`，含 2 条测试数据。`class_ids` 是数据库接入前的临时字段，接入数据库后通过关联表表示。SQLite 数据库 `homework.db` 已建立 `classes`、`teachers`、`homeworks`、`homework_classes` 四张表并插入测试数据；作业与班级的关系通过 `homework_classes` 保存。
 
 计划数据库表：
 
@@ -97,11 +97,11 @@ homework-board/
 - `GET /` 调用 `render_template("index.html")` 渲染学生页面。
 - 模板路径问题已修复：正确写法是 `render_template("index.html")`，参数相对 `templates` 目录，而不是 `render_template("templates/index.html")`。
 
-### 5.2 SQLite（基础表已建立）
+### 5.2 SQLite（表与关联已建立）
 
-- 新增 [init_db.py](init_db.py)：连接 `homework.db`，创建 `classes`、`teachers`、`homeworks` 三张表，插入班级 1、2、张老师/李老师和两条测试作业，并查询验证外键与 JOIN。
-- 新增 [homework.db](homework.db)：当前包含上述三张表和测试数据；`homeworks.teacher_id` 是指向 `teachers.id` 的外键。
-- 已通过只读查询确认表、数据、外键和 JOIN 结果；中文按 UTF-8 存储。
+- [init_db.py](init_db.py)：连接 `homework.db`，创建 `classes`、`teachers`、`homeworks`、`homework_classes` 四张表，插入班级、老师、两条作业和三组作业—班级关联，并查询验证外键与 JOIN。
+- [homework.db](homework.db)：当前包含上述四张表和测试数据；`homeworks.teacher_id` 指向 `teachers.id`，`homework_classes` 用联合主键保存作业与班级的多对多关系，两条关联外键都设置为 `ON DELETE CASCADE`。
+- 已通过只读查询确认：班级 1 在 2026-12-18 返回数学作业，班级 2 返回数学和英语作业，其他日期返回空；级联删除在事务中验证后已回滚。
 - API 尚未接入数据库，仍读取内存中的 `homeworks` 列表。
 - 当前初始化脚本只能首次运行；重复运行会因表已存在而报错。
 
@@ -132,6 +132,7 @@ homework-board/
 | 2026-12-19 | 学生页面查询 | 添加 JavaScript，实现点击查询、渲染列表和基本状态提示 | 运行中的服务返回 200 且页面包含脚本；班级 2 接口返回 2 条作业；用户已在浏览器中验证点击查询和基本状态提示通过 | 已完成 |
 | 2026-12-19 | SQLite 基础 | 新建 [init_db.py](init_db.py)，生成 [homework.db](homework.db)，创建 `classes` 表并插入班级 1、2 | 已通过只读查询确认：数据库只有 `classes` 表，存在 id=1、2 两条记录 | 已完成 |
 | 2026-12-19 | SQLite 一对多 | 在 init_db.py 中新增 `teachers`、`homeworks` 表，设置 `teacher_id` 外键，插入两位老师和两条测试作业 | 只读查询确认三张表存在、外键定义正确，JOIN 得到张老师/李老师 | 已完成 |
+| 2026-12-19 | SQLite 多对多 | 在 init_db.py 中新增 `homework_classes` 关联表，设置联合主键与级联外键，插入三条作业—班级关联 | 重建数据库后核对四张表和三条关联；班级 1 只返回数学，班级 2 返回数学和英语，其他日期为空；级联删除测试后回滚，数据保持完整 | 已完成 |
 | 2026-12-19 | 协作规范 | 创建 [AGENTS.md](AGENTS.md)，记录只读排查、授权修改、先尝试后提示等协作规则 | 文件已创建 | 已完成 |
 | 2026-12-19 | 协作规范调整 | 用户确认文档类 Markdown 可由代理直接维护，程序源码和运行相关文件仍需明确授权 | 已更新 AGENTS.md 和本记录 | 已完成 |
 | 2026-12-19 | 项目记录 | 创建 [PROJECT_LOG.md](PROJECT_LOG.md) | 文件已创建 | 已完成 |
@@ -151,7 +152,7 @@ homework-board/
 
 ## 8. 已知问题与待改进
 
-- SQLite 已建立 `classes`、`teachers`、`homeworks` 三张表，但 `homework_classes` 尚未创建；API 仍读取内存数据，重启后会丢失内存中的作业。
+- SQLite 四张表均已建立，但 API 仍读取内存数据，尚未使用数据库查询；重启后会丢失内存中的作业。
 - 当前 `init_db.py` 不能重复运行，重复执行会因 `classes` 表已存在而报错。
 - 日期只检查是否为空，尚未验证 `YYYY-MM-DD` 格式和日期有效性。
 - 接口返回中包含临时字段 `class_ids`，数据库接入后需要调整数据结构。
@@ -165,8 +166,8 @@ homework-board/
 - [x] 在浏览器中验证学生页面点击查询及基本状态提示。
 - [x] 创建 SQLite 数据库和 `classes` 表，插入两个测试班级。
 - [x] 创建 `teachers` 和 `homeworks` 表，理解一对多和外键。
-- [ ] 创建 `homework_classes` 表，理解多对多。
-- [ ] 插入作业与班级的关联数据，验证按班级和日期筛选查询。
+- [x] 创建 `homework_classes` 表，理解多对多。
+- [x] 插入作业与班级的关联数据，验证按班级和日期筛选查询。
 - [ ] 将 `/api/homeworks` 改为从数据库查询。
 - [ ] 实现老师发布、修改、删除作业。
 - [ ] 加入老师登录和后端权限检查。

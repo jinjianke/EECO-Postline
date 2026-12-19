@@ -1,24 +1,24 @@
 import sqlite3
 
-# 1. 连接数据库；homework.db 不存在时会自动创建
 connection = sqlite3.connect("homework.db")
 cursor = connection.cursor()
 cursor.execute("PRAGMA foreign_keys = ON")
 
-
-
-
-
+# ---------- 建表 ----------
 cursor.execute("""
 CREATE TABLE classes (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL)""")
+    name TEXT NOT NULL
+)
+""")
+
 cursor.execute("""
 CREATE TABLE teachers (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL
 )
 """)
+
 cursor.execute("""
 CREATE TABLE homeworks (
     id INTEGER PRIMARY KEY,
@@ -30,23 +30,23 @@ CREATE TABLE homeworks (
     FOREIGN KEY (teacher_id) REFERENCES teachers(id)
 )
 """)
-cursor.execute(
-    "INSERT INTO classes (id, name) VALUES (?, ?)",
-    (1, "班级1")
-)
-cursor.execute(
-    "INSERT INTO classes (id, name) VALUES (?, ?)",
-    (2, "班级2")
-)
 
-cursor.execute(
-    "INSERT INTO teachers (id, name) VALUES (?, ?)",
-    (1, "张老师")
+cursor.execute("""
+CREATE TABLE homework_classes (
+    homework_id INTEGER NOT NULL,
+    class_id INTEGER NOT NULL,
+    PRIMARY KEY (homework_id, class_id),
+    FOREIGN KEY (homework_id) REFERENCES homeworks(id) ON DELETE CASCADE,
+    FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
 )
-cursor.execute(
-    "INSERT INTO teachers (id, name) VALUES (?, ?)",
-    (2, "李老师")
-)
+""")
+
+# ---------- 测试数据 ----------
+cursor.execute("INSERT INTO classes (id, name) VALUES (?, ?)", (1, "班级1"))
+cursor.execute("INSERT INTO classes (id, name) VALUES (?, ?)", (2, "班级2"))
+
+cursor.execute("INSERT INTO teachers (id, name) VALUES (?, ?)", (1, "张老师"))
+cursor.execute("INSERT INTO teachers (id, name) VALUES (?, ?)", (2, "李老师"))
 
 cursor.execute("""
 INSERT INTO homeworks (id, content, subject, homework_date, teacher_id, note)
@@ -58,46 +58,44 @@ INSERT INTO homeworks (id, content, subject, homework_date, teacher_id, note)
 VALUES (?, ?, ?, ?, ?, ?)
 """, (2, "背诵第一单元单词", "英语", "2026-12-18", 2, ""))
 
+# 数学作业：班级 1、班级 2；英语作业：班级 2
+cursor.execute("INSERT INTO homework_classes (homework_id, class_id) VALUES (?, ?)", (1, 1))
+cursor.execute("INSERT INTO homework_classes (homework_id, class_id) VALUES (?, ?)", (1, 2))
+cursor.execute("INSERT INTO homework_classes (homework_id, class_id) VALUES (?, ?)", (2, 2))
+
 connection.commit()
 
 # ---------- 查询验证 ----------
 cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
 print("数据表：", cursor.fetchall())
 
-cursor.execute("SELECT id, name FROM classes ORDER BY id")
-print("班级：", cursor.fetchall())
-
-cursor.execute("SELECT id, name FROM teachers ORDER BY id")
-print("老师：", cursor.fetchall())
+cursor.execute("""
+SELECT hc.homework_id, c.name
+FROM homework_classes hc
+JOIN classes c ON c.id = hc.class_id
+ORDER BY hc.homework_id, hc.class_id
+""")
+print("作业与班级关联：", cursor.fetchall())
 
 cursor.execute("""
-SELECT h.id, h.subject, h.content, t.name
+SELECT h.id, h.subject, h.content
 FROM homeworks h
-JOIN teachers t ON t.id = h.teacher_id
+JOIN homework_classes hc ON hc.homework_id = h.id
+WHERE hc.class_id = ? AND h.homework_date = ?
 ORDER BY h.id
-""")
-print("作业和老师：", cursor.fetchall())
+""", (1, "2026-12-18"))
+print("班级 1 @ 2026-12-18：", cursor.fetchall())
 
-cursor.execute("PRAGMA foreign_key_list(homeworks)")
-print("homeworks 外键：", cursor.fetchall())
+cursor.execute("""
+SELECT h.id, h.subject, h.content
+FROM homeworks h
+JOIN homework_classes hc ON hc.homework_id = h.id
+WHERE hc.class_id = ? AND h.homework_date = ?
+ORDER BY h.id
+""", (2, "2026-12-18"))
+print("班级 2 @ 2026-12-18：", cursor.fetchall())
+
+cursor.execute("PRAGMA foreign_key_list(homework_classes)")
+print("homework_classes 外键：", cursor.fetchall())
 
 connection.close()
-
-
-
-
-
-
-"""connection = sqlite3.connect("homework.db")
-cursor = connection.cursor()
-cursor.execute("PRAGMA foreign_keys = ON")
-
-# 1. 建表：classes、teachers、homeworks
-
-# 2. 插入测试数据：先 classes、teachers，再 homeworks
-
-connection.commit()
-
-# 3. 查询验证
-
-connection.close()   给我一些写的思路"""
