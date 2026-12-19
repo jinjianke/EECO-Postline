@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>老师发布作业</title>
+</head>
+<body>
+    <h1>老师发布作业</h1>
+
+    <p>登录功能尚未实现，这里暂时手动选择发布老师；以后会改为使用当前登录的老师。</p>
+
+    <form id="publish-form">
+        <div>
+            <label for="content-input">作业内容</label><br>
+            <textarea id="content-input" rows="4" cols="50" required></textarea>
+        </div>
+
+        <div>
+            <label for="subject-input">学科</label><br>
+            <input id="subject-input" type="text" required>
+        </div>
+
+        <div>
+            <label for="date-input">作业日期</label><br>
+            <input id="date-input" type="date" required>
+        </div>
+
+        <div>
+            <label for="note-input">备注（可选）</label><br>
+            <input id="note-input" type="text">
+        </div>
+
+        <div>
+            <label for="teacher-select">发布老师</label><br>
+            <select id="teacher-select" required>
+                {% for teacher in teachers %}
+                <option value="{{ teacher.id }}">{{ teacher.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <fieldset>
+            <legend>发布班级（可多选）</legend>
+            {% for cls in classes %}
+            <label>
+                <input type="checkbox" name="class_ids" value="{{ cls.id }}">
+                {{ cls.name }}
+            </label>
+            {% endfor %}
+        </fieldset>
+
+        <div>
+            <button id="publish-button" type="submit">发布作业</button>
+        </div>
+    </form>
+
+    <div id="publish-message" aria-live="polite"></div>
+
+    <p><a href="/">返回学生查询页</a></p>
+
+    <script>
+        const form = document.getElementById("publish-form");
+        const contentInput = document.getElementById("content-input");
+        const subjectInput = document.getElementById("subject-input");
+        const dateInput = document.getElementById("date-input");
+        const noteInput = document.getElementById("note-input");
+        const teacherSelect = document.getElementById("teacher-select");
+        const publishButton = document.getElementById("publish-button");
+        const messageBox = document.getElementById("publish-message");
+
+        function showMessage(message) {
+            messageBox.textContent = message;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const content = contentInput.value.trim();
+            const subject = subjectInput.value.trim();
+            const homeworkDate = dateInput.value;
+            const note = noteInput.value;
+            const teacherId = Number(teacherSelect.value);
+
+            const classIds = Array.from(
+                document.querySelectorAll('input[name="class_ids"]:checked')
+            ).map((checkbox) => Number(checkbox.value));
+
+            if (!content || !subject || !homeworkDate) {
+                showMessage("请填写作业内容、学科和日期。");
+                return;
+            }
+
+            if (!teacherSelect.value) {
+                showMessage("请选择发布老师。");
+                return;
+            }
+
+            if (classIds.length === 0) {
+                showMessage("请至少选择一个班级。");
+                return;
+            }
+
+            publishButton.disabled = true;
+            showMessage("正在发布...");
+
+            try {
+                const response = await fetch("/api/homeworks", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        content: content,
+                        subject: subject,
+                        homework_date: homeworkDate,
+                        teacher_id: teacherId,
+                        note: note,
+                        class_ids: classIds,
+                    }),
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    showMessage(data.error || "发布失败，请稍后重试。");
+                    return;
+                }
+
+                showMessage(`发布成功，作业编号：${data.id}`);
+                contentInput.value = "";
+                noteInput.value = "";
+                contentInput.focus();
+            } catch (error) {
+                console.error("发布作业失败：", error);
+                showMessage("网络异常，请稍后重试。");
+            } finally {
+                publishButton.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

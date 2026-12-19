@@ -11,6 +11,27 @@ def connect_db():
     return connection
 DB_PATH = os.path.join(app.root_path, "homework.db")
 
+@app.route("/teacher")
+def teacher_page():
+    connection = connect_db()
+    try:
+        teachers = [
+            dict(row)
+            for row in connection.execute(
+                "SELECT id, name FROM teachers ORDER BY id"
+            ).fetchall()
+        ]
+        classes = [
+            dict(row)
+            for row in connection.execute(
+                "SELECT id, name FROM classes ORDER BY id"
+            ).fetchall()
+        ]
+    finally:
+        connection.close()
+
+    return render_template("teacher.html", teachers=teachers, classes=classes)
+
 
 @app.route("/api/homeworks")
 def get_homeworks():
