@@ -1,21 +1,25 @@
 # EECO-Postline 项目记录
 
-> 最后更新：2026-12-19
+> 当前界面调整：已移除独立学生查询页及其 /api/homeworks 接口。首页 / 自动跳转到编号最小的班级，班级页面统一用于查看、发布、编辑和删除作业。/class/<class_id> 和 /api/classes/<class_id>/homeworks 系列接口保留。下方涉及独立学生页的内容为历史记录。
+
+> 最后更新：2026-12-20
 > 维护约定：本文件属于文档类 Markdown，可直接维护；内容以用户确认的事实和实际验证结果为准，具体代码以实际文件为准。
 
 ## 1. 项目概况
 
 - 名称：EECO-Postline，作业布置公示系统。
-- 老师发布、公示作业；学生按班级和日期查看。
+- 按班级发布：每个班级有独立页面 `/class/<class_id>`，只管理本班作业。
+- 学生按班级和日期查看作业。
 - 不做学生提交作业。
-- 一份作业可以同时发布到多个班，接入数据库后通过多对多关联表实现。
-- 学生第一版不需要登录；老师后续需要登录，且只能修改和删除自己发布的作业。
+- 一份作业只属于一个班级，不再支持一份作业发布到多个班。
+- 老师概念已移除：没有 `teachers` 表、`teacher_id`、老师页面和老师接口。
+- 学生第一版不需要登录；班级页面目前也不做登录，拿到链接即可操作。以后如加权限，按班级身份处理。
 - 暂不加入：文件上传、图片、微信小程序、通知推送、学生提交、完成打卡。
 
 ## 2. 技术栈与本地环境
 
 - 后端：Python + Flask
-- 数据库：SQLite（已接入 `/api/homeworks` 的查询和发布接口）
+- 数据库：SQLite（已按班级模型重建）
 - 前端：原生 HTML/CSS/JavaScript
 - 接口：JSON API
 - 系统：Windows PowerShell
@@ -36,156 +40,196 @@
 
 ```text
 homework-board/
-├── app.py                  # Flask 应用、页面路由和 SQLite 查询/发布 API
-├── init_db.py              # SQLite 初始化脚本（建库、建表、测试数据）
-├── homework.db             # SQLite 数据库（当前已有 classes、teachers、homeworks、homework_classes 表）
+├── app.py                  # Flask 应用：学生查询、班级页面和按班级接口
+├── init_db.py              # SQLite 初始化脚本（建表、测试数据）
+├── homework.db             # SQLite 数据库（classes、homeworks 两张表）
 ├── templates/
 │   ├── index.html          # 学生查看页面（含 JavaScript）
-│   └── teacher.html        # 老师发布页面（表单和 JavaScript）
+│   └── class.html          # 班级发布与管理页面（表单和 JavaScript）
+├── static/
+│   └── style.css           # 页面样式（含基础手机适配）
 ├── AGENTS.md               # 项目协作规则
 ├── PROJECT_LOG.md          # 本文件，项目记录
 ├── .gitignore              # Git 忽略规则
 └── .venv/                  # 项目虚拟环境
 ```
 
-说明：所有页面模板都位于 `templates` 目录，应用默认从该目录加载模板；根目录旧 `index.html` 已删除，避免与正式模板混淆。
+说明：旧的 `templates/teacher.html` 和根目录旧 `index.html` 已删除；页面模板统一放在 `templates/`。
 
-## 4. 数据与接口
+## 4. 数据模型与接口
 
-### 4.1 作业字段
+### 4.1 数据库表
 
-| 字段 | 说明 |
-|---|---|
-| `id` | 唯一编号，未来作为主键 |
-| `content` | 作业内容 |
-| `subject` | 学科 |
-| `homework_date` | 作业所属日期，不是截止日期 |
-| `teacher_id` | 发布老师编号 |
-| `note` | 可选备注 |
+```text
+classes
+- id INTEGER PRIMARY KEY
+- name TEXT NOT NULL
 
-`/api/homeworks` 现在通过 `homeworks` 和 `homework_classes` 查询 SQLite，返回 `id`、`content`、`subject`、`homework_date`、`teacher_id`、`note` 六个字段，不再返回临时的 `class_ids`。SQLite 数据库 `homework.db` 已建立 `classes`、`teachers`、`homeworks`、`homework_classes` 四张表并插入测试数据；作业与班级的关系通过 `homework_classes` 保存。
+homeworks
+- id INTEGER PRIMARY KEY
+- class_id INTEGER NOT NULL，外键指向 classes.id，删除班级时级联删除
+- content TEXT NOT NULL
+- subject TEXT NOT NULL
+- homework_date TEXT NOT NULL
+- note TEXT NOT NULL DEFAULT ''
+```
 
-计划数据库表：
+- 不再有 `teachers` 表、`homework_classes` 表、`teacher_id` 字段。
+- `homework_date` 是作业所属日期，不是截止日期。
+- 当前种子数据：
+  - 班级 1、班级 2；
+  - 班级 1 有一条 2026-12-18 的数学作业；
+  - 班级 2 有一条 2026-12-18 的英语作业。
 
-- `teachers`：老师
-- `classes`：班级
-- `homeworks`：作业
-- `homework_classes`：作业与班级的多对多关联
+### 4.2 页面
 
-### 4.2 当前接口
+- `GET /`：学生页面；班级下拉框由 `classes` 表渲染。
+- `GET /class/<class_id>`：班级发布与管理页面；班级不存在返回 404。
+- 当前可用的班级页面链接：`/class/1`、`/class/2`。
+- `/teacher` 页面已移除。
+
+### 4.3 JSON API
 
 `GET /api/homeworks?class_id=1&date=2026-12-18`
 
-- 按班级和日期筛选作业。
-- 成功返回 `{"items": [...]}`。
-- 缺少或无效的 `class_id`、缺少或空的 `date` 时返回：
-  `{"error": "请提供班级编号和日期"}`，HTTP 状态码 400。
-- 尚未严格验证日期格式。
+- 按班级和日期查询作业。
+- 成功返回 `{"items": [...]}`；每条作业包含 `id`、`class_id`、`content`、`subject`、`homework_date`、`note`。
+- 缺少或无效的 `class_id`、缺少或空的 `date` 返回 400。
+- 日期格式尚未严格校验。
 
-`POST /api/homeworks`
+`GET /api/classes/<class_id>/homeworks`
 
-请求体示例：
+- 返回该班全部作业；按 `id` 排序。
+- 班级不存在返回 404，JSON 错误。
+
+`POST /api/classes/<class_id>/homeworks`
+
+请求体：
 
 ```json
 {
   "content": "背诵古诗两首",
   "subject": "语文",
   "homework_date": "2026-12-20",
-  "teacher_id": 1,
-  "note": "家长签字",
-  "class_ids": [1, 2]
+  "note": "家长签字"
 }
 ```
 
-- 成功返回 HTTP 状态码 201 和 `{"id": 新作业编号}`。
-- 必填 `content`、`subject`、`homework_date`；`note` 可省略，默认空字符串；`teacher_id` 必须为整数且指向已存在的老师；`class_ids` 必须是非空、无重复的整数数组，且每个班级都存在。
-- 作业与班级关联在同一个事务中写入；字段校验失败或外键错误时返回 `400`，不会留下半条作业。
-- `teacher_id` 目前暂时由请求传入；登录功能完成后改为从登录状态获取。
-- `homework_date` 尚未严格验证日期格式。
+- 班级编号由 URL 决定，不在请求体中传 `class_id`。
+- `content`、`subject`、`homework_date` 必填；`note` 可省略，默认空字符串。
+- 成功返回 201 和 `{"id": 新作业编号}`。
+- JSON 或字段不合法返回 400；班级不存在返回 404。
 
-当前测试数据：
+`PUT /api/classes/<class_id>/homeworks/<homework_id>`
 
-- 班级 1、2026-12-18：返回数学作业 1 条。
-- 班级 2、2026-12-18：返回数学和英语作业共 2 条。
-- 班级 1 和班级 2、2026-12-19：都能查到通过老师页面新增的物理作业（id=3）。
+- 修改该班级中的一份作业。
+- 请求体字段与发布相同：`content`、`subject`、`homework_date`、`note`。
+- 不能通过请求体修改作业所属的班级；班级由 URL 决定。
+- 成功返回 200 和 `{"id": 作业编号}`。
+- JSON 或字段不合法返回 400；班级不存在、作业不存在或不属于该班返回 404。
+
+`DELETE /api/classes/<class_id>/homeworks/<homework_id>`
+
+- 只允许删除属于该班级的作业。
+- 成功返回 204。
+- 作业不存在或不属于该班返回 404。
+- 旧的 `DELETE /api/homeworks/<id>?teacher_id=...` 已移除。
 
 ## 5. 当前实现
 
 ### 5.1 后端
 
 - [app.py](app.py) 创建 Flask 应用，数据库路径通过 `app.root_path` 定位项目根目录下的 `homework.db`。
-- 实现 `GET /api/homeworks`：校验参数后，通过 SQLite 的 `homeworks` 与 `homework_classes` 关联表按 `class_id` 和 `date` 筛选；使用 `?` 占位符，并在 `finally` 中关闭连接。
-- 实现 `POST /api/homeworks`：校验 JSON 和字段类型，在事务中写入一条 `homeworks` 和多条 `homework_classes`；通过外键约束验证老师和班级是否存在；成功返回 201 和新作业 id，失败返回 400 且回滚。
-- `connect_db()` 为发布接口建立数据库连接并开启 `PRAGMA foreign_keys = ON`。
-- 原内存作业列表已删除，接口数据只有一个来源：SQLite。
-- `GET /` 调用 `render_template("index.html")` 渲染学生页面。
-- 模板路径问题已修复：正确写法是 `render_template("index.html")`，参数相对 `templates` 目录，而不是 `render_template("templates/index.html")`。
+- `connect_db()` 统一建立连接、设置 `row_factory` 并开启 `PRAGMA foreign_keys = ON`。
+- `parse_homework_payload()` 集中校验作业字段，供发布和修改接口共用。
+- 实现学生查询、班级页面、班级作业列表、按班级发布、按班级修改和按班级删除。
+- 所有查询使用 `?` 占位符，连接在 `finally` 中关闭。
+- 原老师页面、老师列表接口和老师删除接口已全部移除。
 
-### 5.2 SQLite（表与关联已建立）
+### 5.2 SQLite
 
-- [init_db.py](init_db.py)：连接 `homework.db`，创建 `classes`、`teachers`、`homeworks`、`homework_classes` 四张表，插入班级、老师、两条作业和三组作业—班级关联，并查询验证外键与 JOIN。
-- [homework.db](homework.db)：当前包含上述四张表和测试数据；`homeworks.teacher_id` 指向 `teachers.id`，`homework_classes` 用联合主键保存作业与班级的多对多关系，两条关联外键都设置为 `ON DELETE CASCADE`。
-- 已通过只读查询确认：班级 1 在 2026-12-18 返回数学作业，班级 2 返回数学和英语作业，其他日期返回空；级联删除在事务中验证后已回滚。
-- API 的查询和发布接口已接入数据库；老师修改、删除接口尚未实现。
-- 当前初始化脚本只能首次运行；重复运行会因表已存在而报错。
+- [init_db.py](init_db.py) 创建 `classes`、`homeworks` 两张表，写入 2 个班级和 2 条测试作业，并查询验证外键。
+- [homework.db](homework.db) 已清空并按新结构重建；`homeworks.class_id` 外键删除行为是 `ON DELETE CASCADE`。
+- 当前初始化脚本只能首次运行；重复运行会因表已存在而报错，需要先删除 `homework.db`。
 
 ### 5.3 学生页面
 
-[templates/index.html](templates/index.html) 包含：
+[templates/index.html](templates/index.html)：
 
-- 班级下拉框（班级 1、班级 2）。
-- 日期输入框（默认 2026-12-18）。
-- “查看作业”按钮。
-- 作业列表容器 `#homework-list`。
-- JavaScript 逻辑：
-  - 点击按钮读取班级和日期。
-  - 客户端检查必填值。
-  - 拼接 `/api/homeworks?class_id=...&date=...` 并发起 `fetch` 请求。
-  - 检查 `response.ok`，解析 JSON。
-  - 渲染学科、内容和可选备注。
-  - 处理“正在加载”“该日期没有作业”“请选择班级和日期”等提示。
-  - 请求异常时显示“网络异常，请稍后重试。”并在控制台输出错误。
-  - 使用 `createElement` 和 `textContent` 创建内容，避免把作业文本当作 HTML 执行。
+- 班级选项来自 `classes` 表，不再写死；
+- 选择班级和日期后调用 `GET /api/homeworks`；
+- 渲染学科、内容和可选备注；
+- 处理加载中、无结果、缺少参数和请求失败提示；
+- 使用 `textContent` 和 DOM API，避免把作业内容当作 HTML 执行。
 
-### 5.4 老师发布页面
+### 5.4 班级页面
 
-- 新增 `GET /teacher` 路由：通过 `connect_db()` 读取 `teachers` 和 `classes`，并渲染 `templates/teacher.html`。
-- [templates/teacher.html](templates/teacher.html) 包含作业内容、学科、日期、备注、发布老师下拉框和班级多选框；老师和班级选项来自数据库，不在 HTML 中硬编码。
-- 页面 JavaScript 校验输入，收集所选班级编号，调用 `POST /api/homeworks`，并显示成功或失败提示。
-- 发布成功后清空作业内容和备注，保留学科、日期、老师和班级选择，方便连续发布。
-- 目前没有登录保护，老师由页面临时选择；以后要改为后端从登录状态获取当前老师。
-- 已通过页面实际发布一条物理作业（id=3），班级 1、2 接口都能查到。
+[templates/class.html](templates/class.html)：
 
-## 6. 进度记录
+- 页面地址中的班级编号决定当前班级，标题显示班级名称；
+- 发布表单只包含作业内容、学科、日期、备注，不再有老师或班级选择器；
+- 发布调用 `POST /api/classes/<class_id>/homeworks`；
+- 页面加载时调用 `GET /api/classes/<class_id>/homeworks` 显示本班作业；
+- 每条作业有“编辑”和“删除”按钮；
+- 点击“编辑”会把内容、学科、日期和备注填回发布表单，按钮变为“保存修改”，并出现“取消编辑”；
+- 保存修改时调用 `PUT /api/classes/<class_id>/homeworks/<id>`；只提交内容、学科、日期、备注，作业仍属于当前班级；
+- 删除前会弹确认框，确认后调用 `DELETE /api/classes/<class_id>/homeworks/<id>`；
+- 发布、修改或删除成功后自动刷新列表；修改成功或取消编辑后表单恢复为发布模式；
+- 目前没有登录保护，拿到班级链接即可操作；
+- 样式由 `static/style.css` 提供，包含桌面布局和基础手机适配。
 
-| 日期 | 阶段 | 内容 | 验证结果 | 状态 |
-|---|---|---|---|---|
-| 前期 | Flask 基础 | 创建应用，使用内存数据实现作业筛选接口 | 班级 1、2026-12-18 返回数学作业；缺少参数返回 400 | 已完成 |
-| 2026-12-19 | 模板加载 | 定位并修复模板路径问题 | `GET /` 返回 200，页面正常渲染 | 已完成 |
-| 2026-12-19 | 学生页面查询 | 添加 JavaScript，实现点击查询、渲染列表和基本状态提示 | 运行中的服务返回 200 且页面包含脚本；班级 2 接口返回 2 条作业；用户已在浏览器中验证点击查询和基本状态提示通过 | 已完成 |
-| 2026-12-19 | SQLite 基础 | 新建 [init_db.py](init_db.py)，生成 [homework.db](homework.db)，创建 `classes` 表并插入班级 1、2 | 已通过只读查询确认：数据库只有 `classes` 表，存在 id=1、2 两条记录 | 已完成 |
-| 2026-12-19 | SQLite 一对多 | 在 init_db.py 中新增 `teachers`、`homeworks` 表，设置 `teacher_id` 外键，插入两位老师和两条测试作业 | 只读查询确认三张表存在、外键定义正确，JOIN 得到张老师/李老师 | 已完成 |
-| 2026-12-19 | SQLite 多对多 | 在 init_db.py 中新增 `homework_classes` 关联表，设置联合主键与级联外键，插入三条作业—班级关联 | 重建数据库后核对四张表和三条关联；班级 1 只返回数学，班级 2 返回数学和英语，其他日期为空；级联删除测试后回滚，数据保持完整 | 已完成 |
-| 2026-12-19 | 接口接入 SQLite | 将 app.py 的 `GET /api/homeworks` 改为查询 SQLite，删除内存作业列表，响应不再包含 `class_ids` | 实测班级 1 返回数学、班级 2 返回数学和英语、其他日期为空、缺少或无效参数返回 400、首页返回 200 | 已完成 |
-| 2026-12-19 | 老师发布接口 | 在 app.py 新增 `POST /api/homeworks`，校验 JSON 和字段，在一个事务中写入 `homeworks` 和 `homework_classes` | 真实接口验证：合法请求返回 201，两个班都能查到新作业；空对象、缺少 class_ids、重复班级、老师/班级不存在、非字符串备注、非法 JSON 均返回 400；失败请求没有残留数据；测试作业已清理，数据库恢复为 2 条作业、3 条关联 | 已完成 |
-| 2026-12-19 | 老师发布页面 | 新增 `GET /teacher` 路由与 `templates/teacher.html`，选项从数据库读取，前端调用发布接口 | `GET /teacher` 返回 200，页面显示老师和班级；用户通过页面发布 id=3 的物理作业，班级 1、2 接口均可查到 | 已完成 |
-| 2026-12-19 | 模板清理 | 删除根目录旧 `index.html`，学生和老师模板统一放在 `templates/` | `GET /` 和 `GET /teacher` 均返回 200 | 已完成 |
-| 2026-12-19 | 协作规范 | 创建 [AGENTS.md](AGENTS.md)，记录只读排查、授权修改、先尝试后提示等协作规则 | 文件已创建 | 已完成 |
-| 2026-12-19 | 协作规范调整 | 用户确认文档类 Markdown 可由代理直接维护，程序源码和运行相关文件仍需明确授权 | 已更新 AGENTS.md 和本记录 | 已完成 |
-| 2026-12-19 | 项目记录 | 创建 [PROJECT_LOG.md](PROJECT_LOG.md) | 文件已创建 | 已完成 |
-| 2026-12-19 | 版本控制 | 初始化本地 Git 仓库，添加 `.gitignore`，配置本仓库提交身份并完成首次提交 | 首次提交成功，工作区干净；未配置远程仓库 | 已完成 |
+## 6. 方向调整与验证记录
+
+2026-12-19，用户决定改变项目方向：
+
+- 移除老师发布模型和多班级共享；
+- 每个班级使用独立页面链接，自己发布自己的作业；
+- 一份作业只属于一个班级；
+- 清空旧数据库并按新模型重建。
+
+此前基于老师、`teachers`、`teacher_id`、`homework_classes` 的实现和测试记录已废弃，相关代码、表和模板已移除；保留的历史学习内容（Flask 模板、JavaScript fetch、SQLite 基础、外键和关系设计）仍是本项目的基础。
+
+### 本次重构验证
+
+使用 Flask 测试客户端和临时数据库验证，测试没有写入正式数据库：
+
+- `/`、`/class/1`、`/class/2` 返回 200；`/class/999` 返回 404；旧 `/teacher` 返回 404；
+- 首页班级选项来自数据库，班级页面显示正确班级名称；
+- 学生查询：班级 1 只返回数学作业，班级 2 只返回英语作业，缺少参数返回 400；
+- 班级列表接口：班级 1、2 正常返回，班级 999 返回 404；旧老师列表接口返回 404；
+- 发布：返回 201 和新 id，只出现在目标班级，学生查询可见；
+- 发布非法 JSON、缺少字段、错误字段类型返回 400；向不存在的班级发布返回 404；
+- 删除：错误班级删除返回 404 且原作业仍在；正确班级删除返回 204；重复删除返回 404；
+- 临时数据库最终只有 `classes`、`homeworks` 两张表，种子数据正确。
+
+### 2026-12-19 — 页面样式（AirPortal 风格）
+
+- 改动文件：新增 `static/style.css`；`templates/index.html`、`templates/class.html` 的 `<head>` 增加 viewport 和样式链接。
+- 修改目的：仿照 AirPortal 的简洁居中单栏风格，给两个页面统一浅灰底、白色圆角卡片、蓝色主按钮、圆角输入框、作业卡片和手机适配。
+- 说明：airportal.cn 在当前环境返回 403，样式按该站点公开的视觉特征近似实现，品牌色等变量集中在 CSS 的 `:root`。
+- 验证方法：使用 Flask 测试客户端请求 `/`、`/class/1`、`/class/2`、`/class/999` 和 `/static/style.css`，检查状态码和样式链接。
+- 验证结果：`/`、`/class/1`、`/class/2` 返回 200，`/class/999` 返回 404，`/static/style.css` 返回 200（`text/css`），两个页面均包含样式链接。
+- 遗留问题：运行中的旧服务（23:33 启动）尚未重启，仍加载旧代码和旧模板，需要在浏览器确认前重启；浏览器视觉效果和手机布局待用户确认。
+- 后续调整：用户提供 AirPortal 首页截图后，按截图重做样式——白色圆角浮动导航条、纯 CSS 云朵方块标志、浅蓝色大标题、蓝色发光主按钮、白色次级按钮、底部版权行；两个模板增加 `header.topbar`、`main.page`、`footer.footer` 结构并保留原有 id 和 JavaScript。测试客户端验证 `/`、`/class/1` 返回 200 且包含新结构。
+
+### 2026-12-20 — 班级内修改作业
+
+- 改动文件：`app.py` 新增 `PUT /api/classes/<class_id>/homeworks/<homework_id>`；`templates/class.html` 增加编辑、保存修改、取消编辑；`static/style.css` 增加编辑按钮和取消按钮样式。
+- 修改目的：在班级页面复用发布表单完成本班作业修改，不允许通过请求修改作业所属班级。
+- 验证方法：Flask 测试客户端配合临时数据库；Node.js 检查渲染后的页面脚本语法。
+- 验证结果：合法 PUT 返回 200，内容、学科、日期、备注更新；学生查询新日期可见、旧日期为空，班级 2 不受影响；缺少字段或非法 JSON 返回 400；班级不存在、作业不存在或属于其他班级返回 404 且数据不变；发布、删除功能回归通过；页面包含编辑、保存修改、取消编辑代码；`/static/style.css` 返回 200；Node.js 语法检查通过。
+- 遗留问题：日期格式仍只检查非空；发布、修改、删除仍没有登录保护。
 
 ## 7. 关键决定
 
-- `homework_date` 表示作业所属日期，不是截止日期。
-- 一份作业对应多个班级，数据库阶段用关联表实现多对多。
-- 学生第一版不登录，只查看。
-- 老师登录和权限检查放在发布、修改、删除功能之后，但后端必须做权限检查，不能只依赖前端隐藏按钮。
-- 发布接口中的 `teacher_id` 暂时由请求传入，登录完成后必须改为从登录状态获取。
-- `class_ids` 只是迁移到 SQLite 前的临时表示。
+- 每个班级有独立页面链接，例如 `/class/1`。
+- 一份作业只属于一个班级。
+- 老师概念不再参与数据模型、页面和接口。
+- 发布、修改和删除接口使用班级编号作为 URL 的一部分；当前没有登录，后续如加权限需校验当前班级身份。
+- 清空并重建测试数据库；当前数据库只包含新模型的种子数据。
 - 不在第一版加入文件上传、图片、通知、学生提交和完成打卡。
-- 文档类 Markdown（如 `AGENTS.md`、`PROJECT_LOG.md`）可由代理直接维护；程序源码和运行相关文件仍需用户明确授权。
-- 使用 Git 进行本地版本管理；`.venv/`、`__pycache__/`、`homework.db` 等环境或运行产物不提交，数据库由 `init_db.py` 重建。
+- 文档类 Markdown（如 `AGENTS.md`、`PROJECT_LOG.md`）可直接维护；程序源码和运行相关文件仍需用户明确授权。
+- 使用 Git 进行本地版本管理；`.venv/`、`__pycache__/`、`homework.db` 不提交，数据库由 `init_db.py` 重建。
 - 暂不系统学习 Linux，先在 Windows 本地完成项目。
 
 ## 8. 已知问题与待改进
@@ -193,24 +237,19 @@ homework-board/
 - 当前 `init_db.py` 不能重复运行，重复执行会因表已存在而报错。
 - 日期只检查是否为空，尚未验证 `YYYY-MM-DD` 格式和日期有效性。
 - 数据库缺失或表结构不正确时，接口目前会返回 500 错误，尚未专门处理。
-- 老师发布页面已实现；修改、删除接口和权限检查尚未实现。
-- 目前 `/teacher` 和 `POST /api/homeworks` 没有登录保护，`teacher_id` 由页面或请求传入；本地开发阶段暂时可接受，正式使用前必须修复。
-- 页面还没有样式优化、手机适配和记住所选班级。
-- 当前版本把非 JSON 响应或解析失败也归入“网络异常”，错误提示还可以区分得更准确。
+- 目前没有任何登录保护，班级页面和接口仅凭班级编号操作；后续如需要权限，应加入班级登录并在后端校验。
+- 还没有统一的班级管理入口，目前需要直接访问 `/class/1`、`/class/2` 这类链接。
+- 已加入 AirPortal 风格样式和基础手机适配（待浏览器确认）；还未实现记住所选班级。
+- 当前前端仍把非 JSON 响应或解析失败归入“网络异常”，错误提示可以区分得更准确。
 
 ## 9. 下一步
 
-- [x] 在浏览器中验证学生页面点击查询及基本状态提示。
-- [x] 创建 SQLite 数据库和 `classes` 表，插入两个测试班级。
-- [x] 创建 `teachers` 和 `homeworks` 表，理解一对多和外键。
-- [x] 创建 `homework_classes` 表，理解多对多。
-- [x] 插入作业与班级的关联数据，验证按班级和日期筛选查询。
-- [x] 将 `/api/homeworks` 改为从数据库查询。
-- [x] 实现老师发布作业的后端接口 `POST /api/homeworks`。
-- [x] 实现老师发布页面。
-- [ ] 实现老师修改、删除作业。
-- [ ] 加入老师登录和后端权限检查。
-- [ ] 完善手机布局和记住所选班级。
+- [x] 按班级模型重建数据表和数据库。
+- [x] 学生按班级和日期查询。
+- [x] 班级独立页面、发布、列表和删除。
+- [x] 实现班级内修改作业。
+- [ ] 视需要加入班级登录与后端权限检查。
+- [ ] 完善页面样式和手机布局。
 - [ ] 最后考虑部署。
 - [ ] （可选）创建远程仓库并推送。
 
@@ -225,3 +264,12 @@ homework-board/
 - 验证结果：
 - 遗留问题：
 ```
+
+
+### 按学科卡片和日期展示
+
+- 班级页面默认查看本机今天的作业，可用顶部日历切换日期。
+- 已布置学科按九科顺序展示，同一日期同一学科只有一张卡片，卡片内保留每份作业的编辑与删除。
+- 桌面三列，平板两列，手机单列，未布置学科不展示。
+- 界面移除数据库编号字样，数据库结构不变。
+- 临时数据验证同科合并、隐藏空学科、日期切换、空日期提示及编辑删除目标正确，未写入正式数据。

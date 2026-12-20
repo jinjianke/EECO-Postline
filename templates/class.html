@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ class_info.name }} - 作业发布</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="{{ url_for('class_page', class_id=class_info.id) }}">
+            <span class="logo-mark" aria-hidden="true"></span>
+            <span class="brand-name">EECO-Postline</span>
+            <span class="brand-sub">作业公示</span>
+        </a>
+        <nav class="topbar-actions" aria-label="班级操作">
+            <button type="button" class="topbar-link" id="add-homework" aria-haspopup="dialog" aria-controls="homework-dialog">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" fill="currentColor"/>
+                    <path d="M12 7.5v9M7.5 12h9" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                添加作业
+            </button>
+        </nav>
+    </header>
+
+    <main class="page page-manage">
+        <dialog id="homework-dialog" aria-labelledby="dialog-title">
+            <h2 id="dialog-title">添加作业</h2>
+            <button type="button" class="dialog-close" aria-label="关闭">
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <form id="publish-form">
+                <fieldset class="content-fields">
+                    <legend>作业内容</legend>
+                    <ol id="content-rows"></ol>
+                    <button id="add-row" type="button">＋ 添加一条</button>
+                </fieldset>
+                <template id="content-row">
+                    <li>
+                        <span class="row-number" aria-hidden="true"></span>
+                        <input type="text" placeholder="请输入作业内容" enterkeyhint="next">
+                        <button type="button" class="remove-row">
+                            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+                                <path d="M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
+                        </button>
+                    </li>
+                </template>
+                <div>
+                    <label for="subject-input">学科</label>
+                    <select id="subject-input" required>
+                        <option value="" disabled selected>请选择学科</option>
+                        <option>语文</option>
+                        <option>数学</option>
+                        <option>英语</option>
+                        <option>物理</option>
+                        <option>化学</option>
+                        <option>生物</option>
+                        <option>政治</option>
+                        <option>历史</option>
+                        <option>地理</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="date-input">作业日期</label>
+                    <input id="date-input" type="date" required>
+                </div>
+                <div>
+                    <label for="note-input">备注（可选）</label>
+                    <input id="note-input" type="text">
+                </div>
+                <button id="publish-button" class="btn btn-primary" type="submit">发布作业</button>
+            </form>
+            <div id="publish-message" aria-live="polite"></div>
+        </dialog>
+
+        <section class="board-toolbar" aria-label="按日期查看作业">
+            <h1 class="section-title">本班作业</h1>
+            <div class="board-date">
+                <label for="view-date">作业日期</label>
+                <input type="date" id="view-date">
+            </div>
+        </section>
+        <div id="manage-message" aria-live="polite"></div>
+        <div id="homework-list" aria-live="polite">正在加载...</div>
+
+    </main>
+
+    <footer class="footer">© 2026 EECO-Postline · 作业公示系统</footer>
+
+    <script src="{{ url_for('static', filename='form-controls.js') }}"></script>
+    <script>
+        const CLASS_ID = {{ class_info.id }};
+
+        const form = document.getElementById("publish-form");
+        const contentRows = document.getElementById("content-rows");
+        const rowTemplate = document.getElementById("content-row");
+        const subjectInput = document.getElementById("subject-input");
+        const dateInput = document.getElementById("date-input");
+        const noteInput = document.getElementById("note-input");
+        const publishButton = document.getElementById("publish-button");
+        const messageBox = document.getElementById("publish-message");
+        const listBox = document.getElementById("homework-list");
+        const manageMessageBox = document.getElementById("manage-message");
+        const dialog = document.getElementById("homework-dialog");
+        const dialogTitle = document.getElementById("dialog-title");
+        const closeButton = dialog.querySelector(".dialog-close");
+        const formControls = createHomeworkControls(subjectInput, dateInput, dialog);
+        const viewDate = document.getElementById("view-date");
+        const viewControls = createHomeworkControls(null, viewDate, document.body);
+        viewDate.value = viewControls.today();
+        viewControls.refresh();
+        let allHomeworks = [];
+        viewDate.addEventListener("change", () => renderHomeworks(allHomeworks));
+        let editingHomeworkId = null;
+
+        function showMessage(message) {
+            messageBox.textContent = message;
+        }
+
+        function showManageMessage(message) {
+            manageMessageBox.textContent = message;
+        }
+
+        function updateRowNumbers() {
+            Array.from(contentRows.children).forEach((row, index) => {
+                const number = index + 1;
+                row.querySelector(".row-number").textContent = number;
+                row.querySelector("input").setAttribute("aria-label", `第 ${number} 条作业内容`);
+                const remove = row.querySelector("button");
+                remove.setAttribute("aria-label", `删除第 ${number} 条`);
+                remove.hidden = contentRows.childElementCount === 1;
+            });
+        }
+
+        function insertRow(value = "", before = null) {
+            const row = rowTemplate.content.firstElementChild.cloneNode(true);
+            const input = row.querySelector("input");
+            input.value = value;
+            input.addEventListener("keydown", (event) => {
+                if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+                event.preventDefault();
+                const next = row.nextElementSibling;
+                if (next) {
+                    next.querySelector("input").focus();
+                } else if (input.value.trim()) {
+                    addRow();
+                }
+            });
+            input.addEventListener("paste", (event) => {
+                const text = event.clipboardData.getData("text");
+                if (!/[\r\n]/.test(text)) return;
+                const lines = splitContent(text);
+                if (!lines.length) return;
+                event.preventDefault();
+                input.setRangeText(lines[0], input.selectionStart, input.selectionEnd, "end");
+                const before = row.nextElementSibling;
+                let last = input;
+                for (const line of lines.slice(1)) last = insertRow(line, before);
+                updateRowNumbers();
+                last.focus();
+            });
+            row.querySelector("button").addEventListener("click", () => {
+                const adjacent = row.nextElementSibling || row.previousElementSibling;
+                row.remove();
+                updateRowNumbers();
+                adjacent.querySelector("input").focus();
+            });
+            contentRows.insertBefore(row, before);
+            return input;
+        }
+
+        function addRow() {
+            const input = insertRow();
+            updateRowNumbers();
+            input.focus();
+        }
+
+        // 只去掉连续的列表序号，保留题号、页码和小数。
+        function splitContent(text) {
+            const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+            const numbered = lines.every((line, index) => {
+                const match = line.match(/^(\d+)(?:\.\s+|[、．]\s*)\S/);
+                return match && Number(match[1]) === index + 1;
+            });
+            return numbered ? lines.map(line => line.replace(/^\d+[.、．]\s*/, "")) : lines;
+        }
+
+        document.getElementById("add-row").addEventListener("click", addRow);
+
+        function openHomeworkDialog(item = null) {
+            editingHomeworkId = item?.id ?? null;
+            dialogTitle.textContent = item ? "编辑作业" : "添加作业";
+            publishButton.textContent = item ? "保存修改" : "发布作业";
+            contentRows.replaceChildren();
+            const lines = splitContent(item?.content ?? "");
+            for (const line of lines.length ? lines : [""]) insertRow(line);
+            updateRowNumbers();
+            contentRows.querySelector("input").autofocus = true;
+            subjectInput.value = item?.subject ?? "";
+            dateInput.value = item?.homework_date ?? formControls.today();
+            formControls.refresh();
+            noteInput.value = item?.note ?? "";
+            showMessage("");
+            showManageMessage("");
+            dialog.showModal();
+            dialog.scrollTop = 0;
+        }
+
+        document.getElementById("add-homework").addEventListener("click", () => openHomeworkDialog());
+        closeButton.addEventListener("click", () => dialog.close());
+        dialog.addEventListener("cancel", (event) => {
+            if (publishButton.disabled) event.preventDefault();
+        });
+        dialog.addEventListener("click", (event) => {
+            if (event.target !== dialog || publishButton.disabled) return;
+            const box = dialog.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right ||
+                event.clientY < box.top || event.clientY > box.bottom) {
+                dialog.close();
+            }
+        });
+
+        function renderHomeworks(items) {
+            listBox.textContent = "";
+            items = items.filter(item => item.homework_date === viewDate.value);
+
+            if (items.length === 0) {
+                const empty = document.createElement("p");
+                empty.textContent = "这一天还没有布置作业。";
+                listBox.appendChild(empty);
+                return;
+            }
+
+            const groups = new Map();
+            for (const item of items) {
+                const subject = item.subject.trim();
+                if (!groups.has(subject)) groups.set(subject, []);
+                groups.get(subject).push(item);
+            }
+            const subjectOrder = Array.from(subjectInput.options, option => option.value);
+            const list = document.createElement("ul");
+            list.className = "subject-grid";
+
+            for (const [subject, homeworks] of [...groups].sort(
+                (a, b) => subjectOrder.indexOf(a[0]) - subjectOrder.indexOf(b[0])
+            )) {
+                const card = document.createElement("li");
+                card.className = "subject-card";
+                const title = document.createElement("h3");
+                title.textContent = subject;
+                card.appendChild(title);
+
+                homeworks.sort((a, b) => b.homework_date.localeCompare(a.homework_date) || a.id - b.id);
+                for (const item of homeworks) {
+                    const entry = document.createElement("section");
+                    entry.className = "homework-entry";
+                    const dateLine = document.createElement("time");
+                    dateLine.dateTime = item.homework_date;
+                    dateLine.textContent = item.homework_date;
+                    entry.appendChild(dateLine);
+
+                    const content = document.createElement("ol");
+                    content.className = "homework-content";
+                    for (const line of splitContent(item.content)) {
+                        const row = document.createElement("li");
+                        row.textContent = line;
+                        content.appendChild(row);
+                    }
+                    entry.appendChild(content);
+
+                    if (item.note) {
+                        const note = document.createElement("p");
+                        note.className = "homework-note";
+                        note.textContent = item.note;
+                        entry.appendChild(note);
+                    }
+
+                    const actions = document.createElement("div");
+                    actions.className = "homework-actions";
+                    const editButton = document.createElement("button");
+                    editButton.type = "button";
+                    editButton.className = "edit-button";
+                    editButton.textContent = "编辑";
+                    editButton.setAttribute("aria-haspopup", "dialog");
+                    editButton.addEventListener("click", () => openHomeworkDialog(item));
+
+                    const deleteButton = document.createElement("button");
+                    deleteButton.type = "button";
+                    deleteButton.textContent = "删除";
+                    deleteButton.addEventListener("click", () => deleteHomework(item, deleteButton));
+                    actions.append(editButton, deleteButton);
+                    entry.appendChild(actions);
+                    card.appendChild(entry);
+                }
+                list.appendChild(card);
+            }
+
+            listBox.appendChild(list);
+        }
+
+        async function loadHomeworks() {
+            listBox.textContent = "正在加载本班作业...";
+
+            try {
+                const response = await fetch(
+                    `/api/classes/${CLASS_ID}/homeworks`
+                );
+                const data = await response.json();
+
+                if (!response.ok) {
+                    listBox.textContent =
+                        data.error || "加载失败，请稍后重试。";
+                    return;
+                }
+
+                allHomeworks = data.items;
+                renderHomeworks(allHomeworks);
+            } catch (error) {
+                console.error("加载本班作业失败：", error);
+                listBox.textContent = "加载失败，请稍后重试。";
+            }
+        }
+
+        async function deleteHomework(item, deleteButton) {
+            const confirmed = window.confirm(
+                `确定删除这份 ${item.homework_date} 的${item.subject}作业吗？删除后无法恢复。`
+            );
+
+            if (!confirmed) {
+                return;
+            }
+
+            showManageMessage("正在删除...");
+            deleteButton.disabled = true;
+
+            try {
+                const response = await fetch(
+                    `/api/classes/${CLASS_ID}/homeworks/${item.id}`,
+                    { method: "DELETE" }
+                );
+
+                if (!response.ok) {
+                    const data = await response.json();
+                    showManageMessage(
+                        data.error || "删除失败，请稍后重试。"
+                    );
+                    return;
+                }
+
+                showManageMessage("");
+                loadHomeworks();
+            } catch (error) {
+                console.error("删除作业失败：", error);
+                showManageMessage("网络异常，请稍后重试。");
+            } finally {
+                deleteButton.disabled = false;
+            }
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (publishButton.disabled) return;
+
+            const isEditing = editingHomeworkId !== null;
+            const content = Array.from(contentRows.querySelectorAll("input"), input => input.value.trim())
+                .filter(Boolean)
+                .map((line, index) => `${index + 1}. ${line}`)
+                .join("\n");
+            const subject = subjectInput.value.trim();
+            const homeworkDate = dateInput.value;
+            const note = noteInput.value;
+
+            if (!content || !subject || !homeworkDate) {
+                showMessage("请填写作业内容、学科和日期。");
+                if (!content) contentRows.querySelector("input").focus();
+                return;
+            }
+
+            publishButton.disabled = true;
+            closeButton.disabled = true;
+            showMessage(isEditing ? "正在保存修改..." : "正在发布...");
+
+            try {
+                const url = isEditing
+                    ? `/api/classes/${CLASS_ID}/homeworks/${editingHomeworkId}`
+                    : `/api/classes/${CLASS_ID}/homeworks`;
+                const method = isEditing ? "PUT" : "POST";
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        content: content,
+                        subject: subject,
+                        homework_date: homeworkDate,
+                        note: note,
+                    }),
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    showMessage(
+                        data.error ||
+                            (isEditing
+                                ? "修改失败，请稍后重试。"
+                                : "发布失败，请稍后重试。")
+                    );
+                    return;
+                }
+
+                dialog.close();
+                viewDate.value = homeworkDate;
+                viewControls.refresh();
+                showManageMessage("");
+                loadHomeworks();
+            } catch (error) {
+                console.error(
+                    isEditing ? "修改作业失败：" : "发布作业失败：",
+                    error
+                );
+                showMessage("网络异常，请稍后重试。");
+            } finally {
+                publishButton.disabled = false;
+                closeButton.disabled = false;
+            }
+        });
+
+        loadHomeworks();
+    </script>
+</body>
+</html>

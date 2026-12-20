@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> 当前界面调整：已移除独立学生查询页及其 /api/homeworks 接口。首页 / 自动跳转到编号最小的班级，班级页面统一用于查看、发布、编辑和删除作业。/class/<class_id> 和 /api/classes/<class_id>/homeworks 系列接口保留。下方涉及独立学生页的内容为历史记录。
+
 本文件记录 EECO-Postline 项目的协作规则和必要背景。代理在本项目工作前应先阅读本文件，并以用户最新要求、实际代码和运行状态为准。
 
 ## 协作规则（最高优先级）
@@ -25,37 +27,40 @@
 ## 技术栈
 
 - Python + Flask
-- SQLite（尚未接入）
+- SQLite（已接入；2026-12-19 起改为按班级模型）
 - 原生 HTML/CSS/JavaScript
 - JSON API
 
-## 项目说明
+## 项目说明（2026-12-19 起改为按班级发布）
 
 - 名称：EECO-Postline，作业布置公示系统。
-- 老师发布、公示作业；学生按班级和日期查看。
+- 按班级发布：每个班级有独立页面 `/class/<class_id>`，只管理本班作业。
+- 学生按班级和日期查看作业。
 - 不做学生提交作业。
-- 一份作业可同时发布到多个班；接入数据库后通过多对多关联表实现。
-- 学生第一版不需要登录；老师后续需要登录，只能修改和删除自己发布的作业。
-- 作业字段：`id`、`content`、`subject`、`homework_date`、`teacher_id`、`note`。
+- 一份作业只属于一个班级，不再支持一份作业发布到多个班。
+- 移除老师概念：没有 `teachers` 表、`teacher_id`、老师页面和老师接口。
+- 学生第一版不需要登录；班级页面目前也不做登录，拿到链接即可操作。以后如果加权限，按班级身份处理。
+- 作业字段：`id`、`class_id`、`content`、`subject`、`homework_date`、`note`。
 - 其中 `homework_date` 是作业所属日期，不是截止日期。
-- 计划数据库表：`teachers`、`classes`、`homeworks`、`homework_classes`。
+- 数据库表：`classes`、`homeworks`；`homeworks.class_id` 指向 `classes.id`。
 - 暂不加入：文件上传、图片、微信小程序、通知推送、学生提交、完成打卡。
 
 ## 当前接口（以实际代码为准）
 
-- `GET /api/homeworks?class_id=1&date=2026-12-18`
-- 按班级和日期筛选，成功返回 `{"items": [...]}`。
-- 缺少或无效的 `class_id`、缺少或空的 `date` 时返回：
-  `{"error": "请提供班级编号和日期"}`，HTTP 状态码 400。
-- 当前作业数据保存在内存列表 `homeworks` 中，尚未持久化；`class_ids` 只是数据库接入前的临时字段。
+- `GET /`：学生页面；班级下拉框由 `classes` 表渲染。
+- `GET /class/<class_id>`：班级发布与管理页面；班级不存在返回 404。
+- `GET /api/homeworks?class_id=1&date=2026-12-18`：学生按班级和日期查询作业。
+  - 缺少或无效的 `class_id`、缺少或空的 `date` 时返回 `{"error": "请提供班级编号和日期"}`，HTTP 状态码 400。
+  - 成功返回 `{"items": [...]}`。
+- `GET /api/classes/<class_id>/homeworks`：某个班级的全部作业；班级不存在返回 404。
+- `POST /api/classes/<class_id>/homeworks`：向该班发布作业；JSON 字段为 `content`、`subject`、`homework_date`、`note`，成功返回 201 和 `{"id": ...}`。
+- `PUT /api/classes/<class_id>/homeworks/<homework_id>`：修改该班作业的内容、学科、日期和备注；不能通过请求体更改所属班级；成功返回 200 和 `{"id": ...}`。
+- `DELETE /api/classes/<class_id>/homeworks/<homework_id>`：删除该班的作业；成功返回 204；作业不存在或不属于该班返回 404。
+- 旧的老师接口和 `/teacher` 页面已移除。
 
 ## 推进顺序
 
-1. 解决模板加载问题。
-2. 学生页面用 JavaScript 请求已有接口，显示各科作业。
-3. 处理加载中、无结果、请求失败等状态，完成最小查看流程。
-4. 接入 SQLite，学习建表、查询和关联。
-5. 逐步实现老师发布、修改、删除作业。
-6. 加入老师登录与后端权限检查。
-7. 完善手机布局、记住所选班级。
-8. 最后考虑部署。
+1. 班级数据模型、学生查看、班级发布/列表/修改/删除（已完成）。
+2. 按需要加入班级登录与后端校验。
+3. 完善页面样式、手机适配。
+4. 最后考虑部署。
