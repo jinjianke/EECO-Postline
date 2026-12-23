@@ -13,3 +13,8 @@ homework.db
 
 # Local environment files
 .env
+
+# Packaging output and local database backups
+build/
+release/
+backups/

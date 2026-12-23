@@ -1,10 +1,12 @@
-import os
 import sqlite3
+import sys
+from pathlib import Path
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
 app = Flask(__name__)
-DB_PATH = os.path.join(app.root_path, "homework.db")
+DATA_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(app.root_path)
+DB_PATH = str(DATA_DIR / "homework.db")
 
 
 def connect_db():

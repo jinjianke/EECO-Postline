@@ -1,75 +1,44 @@
+"""创建数据库及导入默认作业。重复导入不会添加相同记录。"""
 import sqlite3
+from pathlib import Path
 
-connection = sqlite3.connect("homework.db")
-cursor = connection.cursor()
-cursor.execute("PRAGMA foreign_keys = ON")
+from default_homeworks import HOMEWORKS
 
-# ---------- 建表 ----------
-cursor.execute("""
-CREATE TABLE classes (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL
-)
-""")
 
-cursor.execute("""
-CREATE TABLE homeworks (
-    id INTEGER PRIMARY KEY,
-    class_id INTEGER NOT NULL,
-    content TEXT NOT NULL,
-    subject TEXT NOT NULL,
-    homework_date TEXT NOT NULL,
-    note TEXT NOT NULL DEFAULT '',
-    FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
-)
-""")
+def initialize_database(path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.executescript("""
+            CREATE TABLE IF NOT EXISTS classes (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS homeworks (
+                id INTEGER PRIMARY KEY,
+                class_id INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                homework_date TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE CASCADE
+            );
+        """)
+        connection.execute("INSERT OR IGNORE INTO classes (id, name) VALUES (1, '班级1')")
+        added = 0
+        for date, subject, content, note in HOMEWORKS:
+            added += connection.execute("""
+                INSERT INTO homeworks (class_id, content, subject, homework_date, note)
+                SELECT 1, ?, ?, ?, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM homeworks
+                    WHERE class_id = 1 AND content = ? AND subject = ?
+                    AND homework_date = ? AND note = ?
+                )
+            """, (content, subject, date, note, content, subject, date, note)).rowcount
+    return added
 
-# ---------- 测试数据 ----------
-cursor.execute("INSERT INTO classes (id, name) VALUES (?, ?)", (1, "班级1"))
-cursor.execute("INSERT INTO classes (id, name) VALUES (?, ?)", (2, "班级2"))
 
-cursor.execute("""
-INSERT INTO homeworks (id, class_id, content, subject, homework_date, note)
-VALUES (?, ?, ?, ?, ?, ?)
-""", (1, 1, "完成课本第85页第1～5题", "数学", "2026-12-18", "写出解题过程"))
-
-cursor.execute("""
-INSERT INTO homeworks (id, class_id, content, subject, homework_date, note)
-VALUES (?, ?, ?, ?, ?, ?)
-""", (2, 2, "背诵第一单元单词", "英语", "2026-12-18", ""))
-
-connection.commit()
-
-# ---------- 查询验证 ----------
-cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
-print("数据表：", cursor.fetchall())
-
-cursor.execute("SELECT id, name FROM classes ORDER BY id")
-print("班级：", cursor.fetchall())
-
-cursor.execute(
-    "SELECT id, class_id, subject, content, homework_date, note "
-    "FROM homeworks ORDER BY id"
-)
-print("作业：", cursor.fetchall())
-
-cursor.execute("""
-SELECT id, subject, content
-FROM homeworks
-WHERE class_id = ? AND homework_date = ?
-ORDER BY id
-""", (1, "2026-12-18"))
-print("班级 1 @ 2026-12-18：", cursor.fetchall())
-
-cursor.execute("""
-SELECT id, subject, content
-FROM homeworks
-WHERE class_id = ? AND homework_date = ?
-ORDER BY id
-""", (2, "2026-12-18"))
-print("班级 2 @ 2026-12-18：", cursor.fetchall())
-
-cursor.execute("PRAGMA foreign_key_list(homeworks)")
-print("homeworks 外键：", cursor.fetchall())
-
-connection.close()
+if __name__ == "__main__":
+    target = Path(__file__).resolve().parent / "homework.db"
+    print(f"导入 {initialize_database(target)} 条作业：{target}")
