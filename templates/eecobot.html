@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>EecoBot · 学科问答</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='eecobot.css') }}">
+    <script defer src="{{ url_for('static', filename='vendor/markdown-it.min.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='vendor/purify.min.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='vendor/katex/katex.min.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='vendor/katex/mhchem.min.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='eecobot.js') }}"></script>
+</head>
+<body class="bot-page">
+    <header class="topbar bot-topbar">
+        <div class="brand"><span class="logo-mark" aria-hidden="true"></span><span class="brand-name">EecoBot</span><span class="brand-sub">学科问答</span></div>
+        <span class="demo-label">前端预览 · 演示回复</span>
+        <button id="history-toggle" type="button" aria-expanded="false" aria-controls="chat-sidebar">会话记录</button>
+    </header>
+    <div class="bot-layout">
+        <aside id="chat-sidebar" aria-label="会话记录">
+            <button id="new-chat" class="btn btn-primary" type="button">＋ 新建对话</button>
+            <div class="history-heading">最近对话</div>
+            <div id="chat-history"></div>
+            <p class="history-footnote">记录保存在本机此浏览器中</p>
+        </aside>
+        <main class="chat-main">
+            <div class="chat-heading">
+                <h1 id="chat-title">新对话</h1>
+                <label class="model-control">模型
+                    <select id="model-select">
+                        <option value="deepseek-demo">DeepSeek · 演示</option>
+                        <option disabled>GPT · 待配置</option>
+                        <option disabled>Claude · 待配置</option>
+                    </select>
+                </label>
+            </div>
+            <section id="chat-scroll" tabindex="0" aria-label="对话内容">
+                <div id="empty-chat">
+                    <span class="logo-mark logo-mark-md" aria-hidden="true"></span>
+                    <h2>把不明白的，问明白。</h2>
+                    <p>一道题，一个公式，或一张题目截图。</p>
+                    <div class="starter-list">
+                        <button type="button" data-example="数学">数学 <span>一元二次方程怎么解？</span></button>
+                        <button type="button" data-example="物理">物理 <span>解释匀加速运动公式</span></button>
+                        <button type="button" data-example="化学">化学 <span>看看化学方程式怎么写</span></button>
+                    </div>
+                </div>
+                <div id="messages"></div>
+            </section>
+            <div class="composer-area">
+                <div id="chat-notice" role="status"></div>
+                <form id="chat-form">
+                    <div id="pending-images" aria-label="待发送的图片"></div>
+                    <label for="chat-input" class="sr-only">输入问题</label>
+                    <textarea id="chat-input" rows="2" placeholder="输入问题，也可以粘贴题目截图…" maxlength="20000"></textarea>
+                    <div class="composer-tools">
+                        <label class="upload-button" for="image-upload">＋ 图片</label>
+                        <input id="image-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+                        <span class="input-hint">Enter 发送 · Shift + Enter 换行</span>
+                        <button id="send-message" class="btn btn-primary" type="submit">发送 ↑</button>
+                        <button id="stop-message" class="btn" type="button" hidden>停止生成 ■</button>
+                    </div>
+                </form>
+                <p class="composer-note">尚未接入 API；目前回复用于演示对话、Markdown 与公式显示。</p>
+            </div>
+        </main>
+    </div>
+    <dialog id="image-preview"><button type="button" aria-label="关闭图片">×</button><img alt="题目图片预览"></dialog>
+    <div id="screen-reader-status" class="sr-only" role="status" aria-live="polite"></div>
+</body>
+</html>

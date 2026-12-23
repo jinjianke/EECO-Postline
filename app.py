@@ -83,6 +83,11 @@ def class_page(class_id):
     return render_template("class.html", class_info=class_info)
 
 
+@app.route("/eecobot")
+def eecobot():
+    return render_template("eecobot.html")
+
+
 @app.route("/api/classes/<int:class_id>/homeworks")
 def get_class_homeworks(class_id):
     connection = connect_db()
