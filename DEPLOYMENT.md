@@ -1,5 +1,7 @@
 # 班级电脑运行说明
 
+当前正式版本为 20261225。运行包包含班级作业系统及 EecoBot 独立前端预览，EecoBot 尚未接入真实模型。
+
 ## 使用运行包
 
 1. 将 ZIP 复制到班级电脑，完整解压到有写入权限的文件夹，例如桌面。
@@ -30,3 +32,7 @@
     .\.venv\Scripts\python.exe -X utf8 build_package.py
 
 每次生成独立的 release/EECO-Postline-时间戳.zip 和对应运行目录，不覆盖旧包或其中的数据。
+
+正式版本使用 build_package.py --release，输出 EECO-Postline-20261225-windows-x64.zip 与同名 .sha256 校验文件。已有正式输出时停止构建，避免覆盖其中的数据库。
+
+[copyright by eecojjk](https://eecojjk.cn)

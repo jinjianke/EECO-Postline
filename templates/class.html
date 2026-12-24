@@ -6,7 +6,7 @@
     <title>{{ class_info.name }} - 作业发布</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body class="class-page">
     <header class="topbar">
         <a class="brand" href="{{ url_for('class_page', class_id=class_info.id) }}">
             <span class="logo-mark" aria-hidden="true"></span>
@@ -14,6 +14,18 @@
             <span class="brand-sub">作业公示</span>
         </a>
         <nav class="topbar-actions" aria-label="班级操作">
+            <button type="button" class="topbar-link" id="fullscreen-button" aria-pressed="false">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span id="fullscreen-label">全屏模式</span>
+            </button>
+            <button type="button" class="topbar-link" id="export-txt" disabled>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                导出 TXT
+            </button>
             <button type="button" class="topbar-link" id="add-homework" aria-haspopup="dialog" aria-controls="homework-dialog">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="12" cy="12" r="9" fill="currentColor"/>
@@ -89,11 +101,12 @@
 
     </main>
 
-    <footer class="footer">© 2026 EECO-Postline · 作业公示系统</footer>
+    <footer class="footer">EECO-Postline {{ release_version }} · <a href="https://eecojjk.cn" target="_blank" rel="noopener noreferrer">copyright by eecojjk</a></footer>
 
     <script src="{{ url_for('static', filename='form-controls.js') }}"></script>
     <script>
         const CLASS_ID = {{ class_info.id }};
+        const CLASS_NAME = {{ class_info.name | tojson }};
 
         const form = document.getElementById("publish-form");
         const contentRows = document.getElementById("content-rows");
@@ -116,6 +129,58 @@
         let allHomeworks = [];
         viewDate.addEventListener("change", () => renderHomeworks(allHomeworks));
         let editingHomeworkId = null;
+        const fullscreenButton = document.getElementById("fullscreen-button");
+        const exportButton = document.getElementById("export-txt");
+        fullscreenButton.disabled = !document.fullscreenEnabled;
+        if (!document.fullscreenEnabled) fullscreenButton.title = "当前浏览器不支持全屏";
+        fullscreenButton.addEventListener("click", async () => {
+            try {
+                if (document.fullscreenElement) await document.exitFullscreen();
+                else await document.documentElement.requestFullscreen();
+            } catch {
+                showManageMessage("无法进入全屏，请检查浏览器权限或使用 F11。");
+            }
+        });
+        document.addEventListener("fullscreenchange", () => {
+            const enabled = Boolean(document.fullscreenElement);
+            fullscreenButton.setAttribute("aria-pressed", String(enabled));
+            document.getElementById("fullscreen-label").textContent = enabled ? "退出全屏" : "全屏模式";
+        });
+        exportButton.addEventListener("click", () => {
+            const items = allHomeworks.filter(item => item.homework_date === viewDate.value);
+            if (!items.length) return;
+            const order = Array.from(subjectInput.options, option => option.value);
+            const groups = new Map();
+            for (const item of items) {
+                const subject = item.subject.trim();
+                if (!groups.has(subject)) groups.set(subject, []);
+                groups.get(subject).push(item);
+            }
+            const lines = [CLASS_NAME + " 作业", "日期：" + viewDate.value, ""];
+            for (const [subject, entries] of [...groups].sort(
+                (a, b) => order.indexOf(a[0]) - order.indexOf(b[0])
+            )) {
+                lines.push("【" + subject + "】");
+                let number = 1;
+                for (const item of entries.sort((a, b) => a.id - b.id)) {
+                    for (const line of splitContent(item.content)) {
+                        lines.push(number++ + ". " + line);
+                    }
+                    if (item.note) lines.push("备注：" + item.note);
+                }
+                lines.push("");
+            }
+            // UTF-8 BOM 与 Windows 换行，方便记事本直接打开中文。
+            const blob = new Blob(["\uFEFF", lines.join("\r\n")], {type: "text/plain;charset=utf-8"});
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = (CLASS_NAME + "_" + viewDate.value + "_作业.txt").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        });
 
         function showMessage(message) {
             messageBox.textContent = message;
@@ -227,6 +292,8 @@
         function renderHomeworks(items) {
             listBox.textContent = "";
             items = items.filter(item => item.homework_date === viewDate.value);
+            exportButton.disabled = items.length === 0;
+            exportButton.title = items.length ? "导出当前日期的全部作业" : "该日期没有可导出的作业";
 
             if (items.length === 0) {
                 const empty = document.createElement("p");
@@ -303,6 +370,7 @@
         }
 
         async function loadHomeworks() {
+            exportButton.disabled = true;
             listBox.textContent = "正在加载本班作业...";
 
             try {

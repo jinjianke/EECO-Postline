@@ -14,6 +14,7 @@ from waitress import create_server
 
 import app as application
 from init_db import initialize_database
+from version import VERSION
 
 
 def main():
@@ -29,7 +30,7 @@ def main():
     application.DB_PATH = str(database)
     url = f"http://127.0.0.1:{args.port}"
     opener = build_opener(ProxyHandler({}))
-    identity = {"app": "EECO-Postline", "data_dir": str(directory)}
+    identity = {"app": "EECO-Postline", "data_dir": str(directory), "version": VERSION}
 
     def health():
         try:
@@ -82,7 +83,7 @@ def main():
 
     if not args.no_browser:
         threading.Thread(target=open_when_ready, daemon=True).start()
-    print(f"EECO-Postline 已启动：{url}", flush=True)
+    print(f"EECO-Postline {VERSION} 已启动：{url}", flush=True)
     print(f"数据库：{database}", flush=True)
     print("请保留本窗口。按 Ctrl+C 或关闭窗口可停止服务。", flush=True)
     try:
