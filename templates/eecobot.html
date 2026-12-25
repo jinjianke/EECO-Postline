@@ -15,8 +15,7 @@
 </head>
 <body class="bot-page">
     <header class="topbar bot-topbar">
-        <div class="brand"><span class="logo-mark" aria-hidden="true"></span><span class="brand-name">EecoBot</span><span class="brand-sub">学科问答</span></div>
-        <span class="demo-label">前端预览 · 演示回复</span>
+        <div class="brand"><span class="logo-mark" aria-hidden="true"></span><span class="brand-name">EecoBot</span></div>
         <button id="history-toggle" type="button" aria-expanded="false" aria-controls="chat-sidebar">会话记录</button>
     </header>
     <div class="bot-layout">
@@ -29,13 +28,6 @@
         <main class="chat-main">
             <div class="chat-heading">
                 <h1 id="chat-title">新对话</h1>
-                <label class="model-control">模型
-                    <select id="model-select">
-                        <option value="deepseek-demo">DeepSeek · 演示</option>
-                        <option disabled>GPT · 待配置</option>
-                        <option disabled>Claude · 待配置</option>
-                    </select>
-                </label>
             </div>
             <section id="chat-scroll" tabindex="0" aria-label="对话内容">
                 <div id="empty-chat">
@@ -57,14 +49,25 @@
                     <label for="chat-input" class="sr-only">输入问题</label>
                     <textarea id="chat-input" rows="2" placeholder="输入问题，也可以粘贴题目截图…" maxlength="20000"></textarea>
                     <div class="composer-tools">
+                        <label class="model-control"><span class="sr-only">模型</span>
+                            <select id="model-select">
+                                <option value="deepseek-flash">DeepSeek Flash · 图文</option>
+                                <option value="deepseek-v4-pro">DeepSeek Pro · 文字</option>
+                                <option disabled>GPT · 待配置</option>
+                                <option disabled>Claude · 待配置</option>
+                            </select>
+                        </label>
                         <label class="upload-button" for="image-upload">＋ 图片</label>
+                        <label class="web-toggle" title="允许 DeepSeek 按问题需要搜索网页及读取链接">
+                            <input id="web-search" type="checkbox"> 联网搜索
+                        </label>
                         <input id="image-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
                         <span class="input-hint">Enter 发送 · Shift + Enter 换行</span>
                         <button id="send-message" class="btn btn-primary" type="submit">发送 ↑</button>
                         <button id="stop-message" class="btn" type="button" hidden>停止生成 ■</button>
                     </div>
                 </form>
-                <p class="composer-note">尚未接入 API；目前回复用于演示对话、Markdown 与公式显示。</p>
+                <p class="composer-note">消息及图片将发送至 DeepSeek 官方 API。AI 回答可能有误，请核对关键步骤。</p>
                 <p class="bot-copyright"><a href="https://eecojjk.cn" target="_blank" rel="noopener noreferrer">copyright by eecojjk</a> · {{ release_version }}</p>
             </div>
         </main>

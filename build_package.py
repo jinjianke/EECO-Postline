@@ -34,6 +34,7 @@ def main():
     package = output / "EECO-Postline"
     shutil.copy2(root / "start.bat", package)
     shutil.copy2(root / "DEPLOYMENT.md", package / "使用说明.md")
+    shutil.copy2(root / "deepseek.example.json", package)
     for document in ("README.md", "RELEASE_NOTES.md"):
         shutil.copy2(root / document, package / document)
     initialize_database(package / "homework.db")

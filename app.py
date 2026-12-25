@@ -2,12 +2,14 @@ import sqlite3
 import sys
 from pathlib import Path
 from version import VERSION
+from deepseek_api import create_blueprint
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
 app = Flask(__name__)
 DATA_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(app.root_path)
 DB_PATH = str(DATA_DIR / "homework.db")
+app.register_blueprint(create_blueprint(lambda: Path(DB_PATH).parent))
 
 
 @app.context_processor

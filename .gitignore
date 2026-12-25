@@ -13,6 +13,7 @@ homework.db
 
 # Local environment files
 .env
+deepseek.local.json
 
 # Packaging output and local database backups
 build/
